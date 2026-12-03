@@ -1,0 +1,23 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Mistral CLI
+        run: |
+          curl -fsSL https://mistral.ai/cli/install.sh | MISTRAL_NO_MODIFY_PATH=1 MISTRAL_INSTALL_BUN=0 bash
+          echo "$HOME/.mistral/bin" >> "$GITHUB_PATH"
+      - name: Deploy to Mistral Apps
+        env:
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_DEPLOY_KEY }}
+        run: |
+          mistral deploy --from-disk --name grille-profil \
+            --organization 22ef73e3-9fe7-4c58-b1e6-197e816d5cfb \
+            --workspace 3dc69ad9-0a84-4ac6-9053-5258610bb874 --json
