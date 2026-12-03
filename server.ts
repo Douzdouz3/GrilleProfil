@@ -307,11 +307,18 @@ app.post("/api/roast", async (req, res) => {
     }
 
     res.json({ ...parsed, remaining: hasPass ? null : FREE_DAILY_LIMIT - entry.count });
-  } catch {
-    res.status(502).json({
-      error: "upstream_error",
-      message: "L'appel à Mistral a échoué. Réessaie dans un instant.",
-    });
+  } catch (err) {
+    const status = (err as { statusCode?: number })?.statusCode;
+    const detail =
+      status === 401
+        ? "Clé API invalide ou expirée. Recrée-la sur console.mistral.ai/api-keys."
+        : status === 403
+          ? "La clé API n'a pas les droits nécessaires pour ce modèle."
+          : status === 429
+            ? "Limite de débit atteinte. Attends un instant puis réessaie."
+            : "L'appel à Mistral a échoué. Réessaie dans un instant.";
+    console.error(`Mistral call failed${status ? ` with status ${status}` : ""}`);
+    res.status(502).json({ error: "upstream_error", message: detail, status: status ?? null });
   }
 });
 
