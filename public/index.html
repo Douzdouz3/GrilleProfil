@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Grille mon profil 🔥 — l'IA grille ton profil</title>
+<style>
+  :root {
+    --bg: #0d0b14;
+    --card: #17131f;
+    --accent: #ff5c39;
+    --accent2: #ff2e88;
+    --text: #f4f1ea;
+    --muted: #9a93a8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(1200px 600px at 70% -10%, #2b1638 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px 64px;
+  }
+  main { width: 100%; max-width: 640px; }
+  header { text-align: center; margin-bottom: 28px; }
+  h1 {
+    font-size: clamp(2rem, 6vw, 3rem);
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    letter-spacing: -1px;
+  }
+  .tagline { color: var(--muted); margin-top: 8px; font-size: 1rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid #2a2338;
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45);
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    border: 1px solid #3a3148;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: .9rem;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .chip.active { background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
+  textarea {
+    width: 100%;
+    min-height: 130px;
+    background: #0f0c17;
+    border: 1px solid #3a3148;
+    border-radius: 12px;
+    color: var(--text);
+    padding: 14px;
+    font: inherit;
+    resize: vertical;
+  }
+  textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; gap: 12px; }
+  .count { color: var(--muted); font-size: .85rem; }
+  button.grill {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border: none; color: #fff; font-weight: 700; font-size: 1rem;
+    padding: 13px 26px; border-radius: 12px; cursor: pointer;
+    transition: transform .1s, opacity .2s;
+  }
+  button.grill:disabled { opacity: .5; cursor: wait; }
+  button.grill:active { transform: scale(.97); }
+  .error { margin-top: 14px; color: #ff8f7d; font-size: .9rem; display: none; }
+  #result { display: none; margin-top: 20px; animation: pop .35s ease; }
+  @keyframes pop { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .verdict-badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: #241b31; border: 1px solid #3a3148;
+    padding: 8px 16px; border-radius: 999px; margin-bottom: 14px;
+  }
+  .verdict-badge strong { color: var(--accent2); }
+  .note { font-size: 1.4rem; font-weight: 800; color: var(--accent); }
+  .roast { line-height: 1.65; white-space: pre-wrap; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .btn-ghost {
+    background: transparent; border: 1px solid #3a3148; color: var(--text);
+    padding: 10px 18px; border-radius: 10px; cursor: pointer; font-size: .9rem;
+  }
+  .btn-ghost:hover { border-color: var(--accent); }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 32px; }
+  dialog {
+    background: var(--card); color: var(--text); border: 1px solid #3a3148;
+    border-radius: 18px; padding: 28px; max-width: 400px; width: 90%;
+  }
+  dialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(4px); }
+  dialog h2 { margin-bottom: 10px; }
+  dialog p { color: var(--muted); line-height: 1.6; margin-bottom: 18px; }
+  dialog .price { font-size: 1.6rem; font-weight: 800; color: var(--accent); margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Grille mon profil 🔥</h1>
+    <p class="tagline">Colle ton profil Tinder, LinkedIn ou ta bio Instagram. L'IA le grille — sans pitié, mais avec style.</p>
+  </header>
+
+  <section class="card">
+    <div class="chips" id="chips"></div>
+    <textarea id="text" placeholder="Ex : « 28 ans, amoureux des voyages et des sushi, je cherche quelqu'un pour me faire rire 😜 »"></textarea>
+    <div class="row">
+      <span class="count" id="count"></span>
+      <button class="grill" id="grill">Me griller 🔥</button>
+    </div>
+    <p class="error" id="error"></p>
+  </section>
+
+  <section class="card" id="result">
+    <div class="verdict-badge">
+      <span id="titre"></span>
+      <span class="note" id="note"></span>
+    </div>
+    <p class="roast" id="roast"></p>
+    <div class="actions">
+      <button class="btn-ghost" id="copy">📋 Copier le verdict</button>
+      <button class="btn-ghost" id="share">🔗 Partager le défi</button>
+    </div>
+  </section>
+
+  <footer>Propulsé par mistral-small-latest · 3 roasts gratuits par jour, ensuite c'est 2,99 € 😈</footer>
+</main>
+
+<dialog id="paywall">
+  <h2>Tu es à court de roast 😏</h2>
+  <div class="price">2,99 € — pass journée</div>
+  <p>Rosts illimités pendant 24h, verdicts premium et le droit de griller tes amis en pleine conscience.</p>
+  <div class="actions">
+    <button class="btn-ghost" id="payBtn" style="background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;font-weight:700;">Payer maintenant</button>
+    <button class="btn-ghost" id="closePay">Plus tard</button>
+  </div>
+</dialog>
+
+<script>
+  const TARGETS = ["Profil Tinder", "Profil LinkedIn", "Bio Instagram", "CV", "Message de groupe"];
+  let target = TARGETS[0];
+  let config = { freeLimit: 3, paymentLink: null };
+
+  const $ = (id) => document.getElementById(id);
+  const chips = $("chips");
+  TARGETS.forEach((t) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (t === target ? " active" : "");
+    b.textContent = t;
+    b.onclick = () => {
+      target = t;
+      chips.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+      b.classList.add("active");
+    };
+    chips.appendChild(b);
+  });
+
+  const usedToday = () => {
+    const d = new Date().toISOString().slice(0, 10);
+    const s = JSON.parse(localStorage.getItem("roast_usage") || "{}");
+    return s.day === d ? s.count : 0;
+  };
+  const bumpUsage = () => {
+    const d = new Date().toISOString().slice(0, 10);
+    localStorage.setItem("roast_usage", JSON.stringify({ day: d, count: usedToday() + 1 }));
+  };
+  const refreshCount = () => {
+    const left = Math.max(0, config.freeLimit - usedToday());
+    $("count").textContent = left > 0 ? `${left} roast${left > 1 ? "s" : ""} gratuit${left > 1 ? "s" : ""} restant${left > 1 ? "s" : ""} aujourd'hui` : "Plus de roasts gratuits aujourd'hui";
+  };
+
+  fetch("/api/config").then((r) => r.json()).then((c) => { config = c; refreshCount(); }).catch(refreshCount);
+
+  $("grill").onclick = async () => {
+    const text = $("text").value.trim();
+    const err = $("error");
+    err.style.display = "none";
+    if (text.length < 20) {
+      err.textContent = "Mets au moins 20 caractères, on ne grille pas une coquille vide 😅";
+      err.style.display = "block";
+      return;
+    }
+    const btn = $("grill");
+    btn.disabled = true;
+    btn.textContent = "Ça chauffe… 🔥";
+    try {
+      const res = await fetch("/api/roast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target, text }),
+      });
+      const data = await res.json();
+      if (res.status === 402) {
+        bumpUsage(); refreshCount();
+        $("paywall").showModal();
+        return;
+      }
+      if (!res.ok) throw new Error(data.message || "Une erreur est survenue.");
+      bumpUsage(); refreshCount();
+      $("titre").textContent = data.titre;
+      $("note").textContent = data.note === null ? "" : `${data.note}/10`;
+      $("roast").textContent = data.roast;
+      $("result").style.display = "block";
+      $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) {
+      err.textContent = e.message;
+      err.style.display = "block";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Me griller 🔥";
+    }
+  };
+
+  $("copy").onclick = async () => {
+    const txt = `${$("titre").textContent} — ${$("note").textContent}\n\n${$("roast").textContent}\n\nGrillé par Grille mon profil 🔥`;
+    await navigator.clipboard.writeText(txt);
+    $("copy").textContent = "✅ Copié !";
+    setTimeout(() => ($("copy").textContent = "📋 Copier le verdict"), 1500);
+  };
+
+  $("share").onclick = async () => {
+    const txt = "Je viens de me faire griller mon profil par l'IA 🔥 Viens prendre ton verdict : " + location.origin;
+    if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch {} }
+    await navigator.clipboard.writeText(txt);
+    $("share").textContent = "✅ Lien copié !";
+    setTimeout(() => ($("share").textContent = "🔗 Partager le défi"), 1500);
+  };
+
+  $("closePay").onclick = () => $("paywall").close();
+  $("payBtn").onclick = () => {
+    if (config.paymentLink) { window.open(config.paymentLink, "_blank"); $("paywall").close(); }
+    else alert("Configure STRIPE_PAYMENT_LINK dans le .env pour activer le paiement.");
+  };
+</script>
+</body>
+</html>
