@@ -5,9 +5,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-co
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.ts tsconfig.json* ./
+COPY server.ts ./
 COPY public ./public
 
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000
-CMD ["npx", "-y", "tsx", "server.ts"]
+CMD ["npx", "tsx", "server.ts"]
