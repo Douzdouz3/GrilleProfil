@@ -1,11 +1,15 @@
 # GrilleProfil 🔥
-L'utilisateur colle son profil (Tinder, LinkedIn, bio Insta, CV, message de groupe) et l'IA le grille avec humour via `mistral-small-latest` (SDK officiel TypeScript `@mistralai/mistralai`).
+L'utilisateur colle son profil (Tinder, LinkedIn, bio Insta, CV, message de groupe) et l'IA le grille avec humour.
+
+Deux moteurs IA au choix (le premier configuré gagne) :
+- **`GROQ_API_KEY`** — 100 % gratuit, sans carte bancaire ([console.groq.com/keys](https://console.groq.com/keys)), ~14 000 requêtes/jour. Modèle par défaut : `llama-3.3-70b-versatile` (personnalisable via `GROQ_MODEL`).
+- **`MISTRAL_API_KEY`** — `mistral-small-latest` via le SDK officiel TypeScript `@mistralai/mistralai` (nécessite pay-as-you-go sur console.mistral.ai).
 
 ## Boucle virale + monétisation
 
 - **Partage** : chaque verdict a sa page publique `/s?d=...` avec **carte OG générée à la demande** (image 1200×630 avec le titre et la note) → les partages X/WhatsApp/Discord affichent une carte accrocheuse qui ramène des visiteurs.
 - **Paywall** : 3 roasts gratuits par jour (limite appliquée côté serveur par IP), puis au choix un **pass journée à 2,99 €** ou un **abonnement mensuel** (Stripe Checkout, gérés côté serveur). Le pass est un token signé HMAC par le serveur (non falsifiable), vérifié à chaque appel.
-- **Sécurité** : `MISTRAL_API_KEY` et `STRIPE_SECRET_KEY` vivent uniquement côté serveur, jamais exposées au navigateur.
+- **Sécurité** : les clés IA et Stripe vivent uniquement côté serveur, jamais exposées au navigateur.
 
 ## Installation
 
