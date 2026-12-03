@@ -153,7 +153,8 @@
   <div class="price" id="payPrice">2,99 € — pass journée</div>
   <p>Rosts illimités pendant 24h, verdicts premium et le droit de griller tes amis en pleine conscience.</p>
   <div class="actions">
-    <button class="btn-ghost" id="payBtn" style="background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;font-weight:700;">Payer maintenant</button>
+    <button class="btn-ghost" id="payBtn" style="background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;font-weight:700;">Pass journée</button>
+    <button class="btn-ghost" id="subBtn" style="display:none;background:linear-gradient(90deg,#7b2eff,#ff2e88);border:none;font-weight:700;">Abonnement</button>
     <button class="btn-ghost" id="closePay">Plus tard</button>
   </div>
   <p class="secure">💳 Paiement sécurisé via Stripe · CB, Apple Pay, Google Pay</p>
@@ -204,6 +205,9 @@
   const fmtPrice = (c) => (c / 100).toFixed(2).replace(".", ",") + " €";
   const showPaywall = () => {
     $("payPrice").textContent = `${fmtPrice(config.priceCents)} — pass journée`;
+    const sub = document.getElementById("subBtn");
+    sub.style.display = config.subscriptionEnabled ? "" : "none";
+    if (config.subscriptionEnabled) sub.textContent = `${fmtPrice(config.subscriptionPriceCents)}/mois — illimité`;
     $("paywall").showModal();
   };
 
@@ -266,25 +270,39 @@
   };
 
   $("copy").onclick = async () => {
-    const txt = `${$("titre").textContent} — ${$("note").textContent}\n\n${$("roast").textContent}\n\nGrillé par Grille mon profil 🔥`;
+    const txt = `${$("titre").textContent} — ${$("note").textContent}\n\n${$("roast").textContent}\n\nGrillé par Grille mon profil 🔥 ${location.origin}/s?d=${encodeVerdict()}`;
     await navigator.clipboard.writeText(txt);
     $("copy").textContent = "✅ Copié !";
     setTimeout(() => ($("copy").textContent = "📋 Copier le verdict"), 1500);
   };
 
+  const encodeVerdict = () => {
+    const payload = JSON.stringify({
+      t: $("titre").textContent,
+      n: parseInt($("note").textContent, 10) || null,
+      r: $("roast").textContent.slice(0, 1200),
+    });
+    return btoa(String.fromCharCode(...new TextEncoder().encode(payload)))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
   $("share").onclick = async () => {
-    const txt = "Je viens de me faire griller mon profil par l'IA 🔥 Viens prendre ton verdict : " + location.origin;
-    if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch {} }
+    const link = `${location.origin}/s?d=${encodeVerdict()}`;
+    const txt = `J'ai obtenu ${$("note").textContent} en me faisant griller mon profil par l'IA 🔥 Ton verdict : ${link}`;
+    if (navigator.share) { try { await navigator.share({ text: txt, url: link }); return; } catch {} }
     await navigator.clipboard.writeText(txt);
     $("share").textContent = "✅ Lien copié !";
     setTimeout(() => ($("share").textContent = "🔗 Partager le défi"), 1500);
   };
 
   $("closePay").onclick = () => $("paywall").close();
-  $("payBtn").onclick = async () => {
+  const startCheckout = async (plan) => {
     if (config.checkoutEnabled) {
       try {
-        const r = await fetch("/api/checkout", { method: "POST" });
+        const r = await fetch("/api/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan }),
+        });
         const d = await r.json();
         if (d.url) { location.href = d.url; return; }
       } catch {}
@@ -294,6 +312,8 @@
     if (config.paymentLink) { window.open(config.paymentLink, "_blank"); $("paywall").close(); return; }
     alert("Configure STRIPE_SECRET_KEY (ou STRIPE_PAYMENT_LINK) dans le .env pour activer le paiement.");
   };
+  $("payBtn").onclick = () => startCheckout("day");
+  document.getElementById("subBtn").onclick = () => startCheckout("month");
 </script>
 </body>
 </html>

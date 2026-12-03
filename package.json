@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@mistralai/mistralai": "^1.11.1",
+    "@napi-rs/canvas": "^0.1.65",
     "dotenv": "^17.2.0",
     "express": "^5.1.0",
     "stripe": "^18.0.0"

@@ -3,8 +3,8 @@ L'utilisateur colle son profil (Tinder, LinkedIn, bio Insta, CV, message de grou
 
 ## Boucle virale + monétisation
 
-- **Partage** : bouton « Copier le verdict » et « Partager le défi » (Web Share API avec fallback presse-papier) → chaque roast partagé ramène de nouveaux visiteurs.
-- **Paywall** : 3 roasts gratuits par jour (limite appliquée côté serveur par IP), ensuite un **pass journée à 2,99 €** payé via Stripe Checkout. Le pass est un token signé HMAC par le serveur (non falsifiable), vérifié à chaque appel.
+- **Partage** : chaque verdict a sa page publique `/s?d=...` avec **carte OG générée à la demande** (image 1200×630 avec le titre et la note) → les partages X/WhatsApp/Discord affichent une carte accrocheuse qui ramène des visiteurs.
+- **Paywall** : 3 roasts gratuits par jour (limite appliquée côté serveur par IP), puis au choix un **pass journée à 2,99 €** ou un **abonnement mensuel** (Stripe Checkout, gérés côté serveur). Le pass est un token signé HMAC par le serveur (non falsifiable), vérifié à chaque appel.
 - **Sécurité** : `MISTRAL_API_KEY` et `STRIPE_SECRET_KEY` vivent uniquement côté serveur, jamais exposées au navigateur.
 
 ## Installation
@@ -16,6 +16,7 @@ cp .env.example .env   # puis renseignez MISTRAL_API_KEY dans .env
 
 Optionnel dans `.env` :
 - `STRIPE_SECRET_KEY` : clé secrète Stripe (`sk_test_...` en test, `sk_live_...` en production) → active le vrai tunnel de paiement Stripe Checkout.
+- `SUBSCRIPTION_PRICE_CENTS` : prix mensuel en centimes (ex. `499` = 4,99 €/mois) → ajoute l'option abonnement au paywall.
 - `STRIPE_PAYMENT_LINK` : alternative sans code — lien de paiement Stripe simple.
 - `APP_URL` : URL publique de l'app (ex. `https://grille-mon-profil.fly.dev`) pour les redirections Stripe en production.
 - `PASS_SECRET` : secret HMAC pour signer les pass (dérivé de `MISTRAL_API_KEY` si absent — définissez-le pour qu'il survive aux rotations de clé).
@@ -30,7 +31,22 @@ Optionnel dans `.env` :
 4. Payez avec la carte de test `4242 4242 4242 4242` (date future, CVC quelconque) → retour sur l'app, badge « PASS ACTIF », roasts illimités.
 5. **Production** : activez votre compte Stripe (identité + IBAN pour les virements), remplacez par `sk_live_...` et définissez `APP_URL` sur votre domaine.
 
-L'argent arrive sur votre compte bancaire Stripe (virements automatiques, par défaut tous les 7 jours).
+L'argent arrive sur votre compte bancaire Stripe (virements automatiques, par défaut tous les 7 jours). Pour l'abonnement mensuel, mettez aussi `SUBSCRIPTION_PRICE_CENTS=499` dans `.env` (annulable par le client à tout moment depuis Stripe).
+
+## 🚀 Déployer (10 minutes)
+
+Le dépôt contient un `Dockerfile` prêt à l'emploi — trois options :**
+
+**Railway (le plus simple)**
+1. [railway.com](https://railway.com) → « New Project » → « Deploy from GitHub repo » → sélectionnez `GrilleProfil` (le Dockerfile est détecté automatiquement).
+2. Onglet « Variables » : ajoutez `MISTRAL_API_KEY`, `STRIPE_SECRET_KEY`, `SUBSCRIPTION_PRICE_CENTS`, `PASS_SECRET` (chaîne aléatoire), `APP_URL` (l'URL publique fournie par Railway).
+3. « Settings → Networking → Generate Domain » → votre app est en ligne.
+
+**Fly.io** : `fly launch` (détecte le Dockerfile) puis `fly secrets set MISTRAL_API_KEY=... STRIPE_SECRET_KEY=...` et `fly deploy`.
+
+**Render** : « New → Web Service » → connectez le dépôt → environnement Docker → ajoutez les variables d'environnement.
+
+Ensuite mettez `APP_URL=https://votre-domaine` pour que les images OG et les redirections Stripe pointent au bon endroit.
 
 ## 📈 Pistes pour maximiser les revenus
 
@@ -50,3 +66,6 @@ npm run dev
 
 - `server.ts` — serveur Express : sert l'interface, expose `POST /api/roast` (appel Mistral côté serveur), `POST /api/checkout` (Stripe Checkout), `GET /api/verify` (validation du paiement → pass signé) et `GET /api/config`.
 - `public/index.html` — interface de chat autonome (aucun framework, une seule page).
+- `GET /s?d=...` — page de partage publique d'un verdict (meta OG dynamiques + CTA).
+- `GET /api/og` — carte OG 1200×630 en PNG, générée à la demande.
+- `Dockerfile` — image de production prête pour Railway / Fly.io / Render.
