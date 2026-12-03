@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck server.ts
+      - name: Smoke test
+        run: |
+          npx tsx server.ts > server.log 2>&1 &
+          sleep 5
+          curl -sf http://localhost:3000/ > /dev/null
+          curl -sf http://localhost:3000/api/config > /dev/null
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:3000/api/roast \
+            -H 'Content-Type: application/json' -d '{"text":"court"}')
+          test "$code" = "400"
+          cat server.log
