@@ -4,8 +4,8 @@ L'utilisateur colle son profil (Tinder, LinkedIn, bio Insta, CV, message de grou
 ## Boucle virale + monétisation
 
 - **Partage** : bouton « Copier le verdict » et « Partager le défi » (Web Share API avec fallback presse-papier) → chaque roast partagé ramène de nouveaux visiteurs.
-- **Paywall** : 3 roasts gratuits par jour (limite appliquée côté serveur par IP), ensuite un pass journée à 2,99 € via un lien de paiement Stripe.
-- **Sécurité** : `MISTRAL_API_KEY` vit uniquement côté serveur, jamais exposée au navigateur.
+- **Paywall** : 3 roasts gratuits par jour (limite appliquée côté serveur par IP), ensuite un **pass journée à 2,99 €** payé via Stripe Checkout. Le pass est un token signé HMAC par le serveur (non falsifiable), vérifié à chaque appel.
+- **Sécurité** : `MISTRAL_API_KEY` et `STRIPE_SECRET_KEY` vivent uniquement côté serveur, jamais exposées au navigateur.
 
 ## Installation
 
@@ -15,9 +15,29 @@ cp .env.example .env   # puis renseignez MISTRAL_API_KEY dans .env
 ```
 
 Optionnel dans `.env` :
-- `STRIPE_PAYMENT_LINK` : lien de paiement Stripe (ex. `https://buy.stripe.com/...`) pour activer le paywall.
+- `STRIPE_SECRET_KEY` : clé secrète Stripe (`sk_test_...` en test, `sk_live_...` en production) → active le vrai tunnel de paiement Stripe Checkout.
+- `STRIPE_PAYMENT_LINK` : alternative sans code — lien de paiement Stripe simple.
+- `APP_URL` : URL publique de l'app (ex. `https://grille-mon-profil.fly.dev`) pour les redirections Stripe en production.
+- `PASS_SECRET` : secret HMAC pour signer les pass (dérivé de `MISTRAL_API_KEY` si absent — définissez-le pour qu'il survive aux rotations de clé).
 - `FREE_DAILY_LIMIT` : nombre de roasts gratuits par jour (défaut `3`).
 - `PORT` : port d'écoute (défaut `3000`).
+
+## 💰 Activer les paiements (5 minutes)
+
+1. Créez un compte sur [stripe.com](https://stripe.com) (gratuit, facturation à l'usage).
+2. **Test** : `Développeurs → Clés API` → copiez la clé secrète de test `sk_test_...` dans `STRIPE_SECRET_KEY`.
+3. Lancez l'app, épuisez vos 3 roasts gratuits, cliquez « Payer maintenant » → page Stripe Checkout.
+4. Payez avec la carte de test `4242 4242 4242 4242` (date future, CVC quelconque) → retour sur l'app, badge « PASS ACTIF », roasts illimités.
+5. **Production** : activez votre compte Stripe (identité + IBAN pour les virements), remplacez par `sk_live_...` et définissez `APP_URL` sur votre domaine.
+
+L'argent arrive sur votre compte bancaire Stripe (virements automatiques, par défaut tous les 7 jours).
+
+## 📈 Pistes pour maximiser les revenus
+
+- **Prix** : 2,99 € le pass journée est un bon prix d'impulsion ; testez 1,99 € (volume) vs 4,99 € (marge).
+- **Abonnement** : ajoutez plus tard un pass « semaine/mois » via `mode: "subscription"` dans `server.ts`.
+- **Virailité** : la note /10 partagée est le hook — ajoutez une image OG dynamique (verdict en carte) pour des partages encore plus cliquables sur X/WhatsApp.
+- **Volume** : chaque roast coûte ~0,001 € avec `mistral-small-latest` → marge très large dès le premier pass vendu.
 
 ## Lancement
 
@@ -28,5 +48,5 @@ npm run dev
 
 ## Structure
 
-- `server.ts` — serveur Express : sert l'interface, expose `POST /api/roast` (appel Mistral côté serveur) et `GET /api/config`.
+- `server.ts` — serveur Express : sert l'interface, expose `POST /api/roast` (appel Mistral côté serveur), `POST /api/checkout` (Stripe Checkout), `GET /api/verify` (validation du paiement → pass signé) et `GET /api/config`.
 - `public/index.html` — interface de chat autonome (aucun framework, une seule page).

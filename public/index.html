@@ -34,6 +34,17 @@
     letter-spacing: -1px;
   }
   .tagline { color: var(--muted); margin-top: 8px; font-size: 1rem; }
+  .pass-badge {
+    display: none;
+    margin: 14px auto 0;
+    width: fit-content;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: #fff;
+    font-weight: 700;
+    font-size: .85rem;
+    padding: 6px 16px;
+    border-radius: 999px;
+  }
   .card {
     background: var(--card);
     border: 1px solid #2a2338;
@@ -101,6 +112,7 @@
   dialog h2 { margin-bottom: 10px; }
   dialog p { color: var(--muted); line-height: 1.6; margin-bottom: 18px; }
   dialog .price { font-size: 1.6rem; font-weight: 800; color: var(--accent); margin-bottom: 14px; }
+  .secure { font-size: .75rem; color: var(--muted); margin-top: 12px; text-align: center; }
 </style>
 </head>
 <body>
@@ -108,6 +120,7 @@
   <header>
     <h1>Grille mon profil 🔥</h1>
     <p class="tagline">Colle ton profil Tinder, LinkedIn ou ta bio Instagram. L'IA le grille — sans pitié, mais avec style.</p>
+    <div class="pass-badge" id="passBadge">PASS ACTIF</div>
   </header>
 
   <section class="card">
@@ -132,25 +145,29 @@
     </div>
   </section>
 
-  <footer>Propulsé par mistral-small-latest · 3 roasts gratuits par jour, ensuite c'est 2,99 € 😈</footer>
+  <footer>Propulsé par mistral-small-latest · 3 roasts gratuits par jour, ensuite le pass journée 😈</footer>
 </main>
 
 <dialog id="paywall">
   <h2>Tu es à court de roast 😏</h2>
-  <div class="price">2,99 € — pass journée</div>
+  <div class="price" id="payPrice">2,99 € — pass journée</div>
   <p>Rosts illimités pendant 24h, verdicts premium et le droit de griller tes amis en pleine conscience.</p>
   <div class="actions">
     <button class="btn-ghost" id="payBtn" style="background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;font-weight:700;">Payer maintenant</button>
     <button class="btn-ghost" id="closePay">Plus tard</button>
   </div>
+  <p class="secure">💳 Paiement sécurisé via Stripe · CB, Apple Pay, Google Pay</p>
 </dialog>
 
 <script>
   const TARGETS = ["Profil Tinder", "Profil LinkedIn", "Bio Instagram", "CV", "Message de groupe"];
   let target = TARGETS[0];
-  let config = { freeLimit: 3, paymentLink: null };
+  let config = { freeLimit: 3, priceCents: 299, checkoutEnabled: false, paymentLink: null };
 
   const $ = (id) => document.getElementById(id);
+  const pass = () => localStorage.getItem("roast_pass");
+  const passExpires = () => localStorage.getItem("roast_pass_expires");
+
   const chips = $("chips");
   TARGETS.forEach((t) => {
     const b = document.createElement("button");
@@ -174,11 +191,36 @@
     localStorage.setItem("roast_usage", JSON.stringify({ day: d, count: usedToday() + 1 }));
   };
   const refreshCount = () => {
+    if (pass() && passExpires() >= new Date().toISOString().slice(0, 10)) {
+      $("count").textContent = "♾️ Pass journée actif — roasts illimités";
+      $("passBadge").style.display = "block";
+      return;
+    }
+    $("passBadge").style.display = "none";
     const left = Math.max(0, config.freeLimit - usedToday());
     $("count").textContent = left > 0 ? `${left} roast${left > 1 ? "s" : ""} gratuit${left > 1 ? "s" : ""} restant${left > 1 ? "s" : ""} aujourd'hui` : "Plus de roasts gratuits aujourd'hui";
   };
 
+  const fmtPrice = (c) => (c / 100).toFixed(2).replace(".", ",") + " €";
+  const showPaywall = () => {
+    $("payPrice").textContent = `${fmtPrice(config.priceCents)} — pass journée`;
+    $("paywall").showModal();
+  };
+
   fetch("/api/config").then((r) => r.json()).then((c) => { config = c; refreshCount(); }).catch(refreshCount);
+
+  const params = new URLSearchParams(location.search);
+  if (params.get("session_id")) {
+    fetch("/api/verify?session_id=" + encodeURIComponent(params.get("session_id")))
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => {
+        localStorage.setItem("roast_pass", d.pass);
+        localStorage.setItem("roast_pass_expires", d.expires);
+        history.replaceState(null, "", "/");
+        refreshCount();
+      })
+      .catch(() => history.replaceState(null, "", "/"));
+  }
 
   $("grill").onclick = async () => {
     const text = $("text").value.trim();
@@ -195,17 +237,20 @@
     try {
       const res = await fetch("/api/roast", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(pass() ? { Authorization: "Bearer " + pass() } : {}),
+        },
         body: JSON.stringify({ target, text }),
       });
       const data = await res.json();
       if (res.status === 402) {
-        bumpUsage(); refreshCount();
-        $("paywall").showModal();
+        showPaywall();
         return;
       }
       if (!res.ok) throw new Error(data.message || "Une erreur est survenue.");
-      bumpUsage(); refreshCount();
+      if (data.remaining !== null && data.remaining !== undefined) bumpUsage();
+      refreshCount();
       $("titre").textContent = data.titre;
       $("note").textContent = data.note === null ? "" : `${data.note}/10`;
       $("roast").textContent = data.roast;
@@ -236,9 +281,18 @@
   };
 
   $("closePay").onclick = () => $("paywall").close();
-  $("payBtn").onclick = () => {
-    if (config.paymentLink) { window.open(config.paymentLink, "_blank"); $("paywall").close(); }
-    else alert("Configure STRIPE_PAYMENT_LINK dans le .env pour activer le paiement.");
+  $("payBtn").onclick = async () => {
+    if (config.checkoutEnabled) {
+      try {
+        const r = await fetch("/api/checkout", { method: "POST" });
+        const d = await r.json();
+        if (d.url) { location.href = d.url; return; }
+      } catch {}
+      alert("Le paiement est momentanément indisponible. Réessaie dans un instant.");
+      return;
+    }
+    if (config.paymentLink) { window.open(config.paymentLink, "_blank"); $("paywall").close(); return; }
+    alert("Configure STRIPE_SECRET_KEY (ou STRIPE_PAYMENT_LINK) dans le .env pour activer le paiement.");
   };
 </script>
 </body>
