@@ -19,6 +19,37 @@ const SUBSCRIPTION_PRICE_CENTS = process.env.SUBSCRIPTION_PRICE_CENTS
 const apiKey = process.env.MISTRAL_API_KEY;
 const client = apiKey ? new Mistral({ apiKey }) : null;
 
+const groqKey = process.env.GROQ_API_KEY || "";
+const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+
+type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+
+async function chatComplete(messages: ChatMessage[]): Promise<string> {
+  if (groqKey) {
+    const r = await fetch(GROQ_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: GROQ_MODEL, messages, temperature: 0.9 }),
+    });
+    if (!r.ok) {
+      const err = new Error(`Groq responded ${r.status}`) as Error & { statusCode?: number };
+      err.statusCode = r.status;
+      throw err;
+    }
+    const data = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+    return data.choices?.[0]?.message?.content ?? "";
+  }
+  if (client) {
+    const response = await client.chat.complete({ model: MODEL, temperature: 0.9, messages });
+    const raw = response.choices?.[0]?.message?.content;
+    return typeof raw === "string" ? raw : "";
+  }
+  const err = new Error("no provider configured") as Error & { noProvider?: boolean };
+  err.noProvider = true;
+  throw err;
+}
+
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
 
@@ -280,25 +311,13 @@ app.post("/api/roast", async (req, res) => {
       message: "Envoie un texte de 20 à 2000 caractères.",
     });
   }
-  if (!client) {
-    return res.status(500).json({
-      error: "missing_key",
-      message: "MISTRAL_API_KEY n'est pas configurée sur le serveur.",
-    });
-  }
+  const messages: ChatMessage[] = [
+    { role: "system", content: SYSTEM_PROMPT },
+    { role: "user", content: `Cible : ${target}\n\nProfil à griller :\n${text}` },
+  ];
 
   try {
-    const response = await client.chat.complete({
-      model: MODEL,
-      temperature: 0.9,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `Cible : ${target}\n\nProfil à griller :\n${text}` },
-      ],
-    });
-
-    const raw = response.choices?.[0]?.message?.content;
-    const content = typeof raw === "string" ? raw : "";
+    const content = await chatComplete(messages);
     const parsed = parseVerdict(content);
 
     if (!hasPass) {
@@ -309,15 +328,24 @@ app.post("/api/roast", async (req, res) => {
     res.json({ ...parsed, remaining: hasPass ? null : FREE_DAILY_LIMIT - entry.count });
   } catch (err) {
     const status = (err as { statusCode?: number })?.statusCode;
+    if ((err as { noProvider?: boolean })?.noProvider) {
+      return res.status(500).json({
+        error: "missing_key",
+        message: "Aucune clé IA configurée : ajoute GROQ_API_KEY (gratuit) ou MISTRAL_API_KEY au serveur.",
+      });
+    }
+    const provider = groqKey ? "Groq" : "Mistral";
     const detail =
       status === 401
-        ? "Clé API invalide ou expirée. Recrée-la sur console.mistral.ai/api-keys."
+        ? "Clé API invalide ou expirée. Recrée-la et mets-la à jour sur le serveur."
         : status === 403
           ? "La clé API n'a pas les droits nécessaires pour ce modèle."
-          : status === 429
-            ? "Limite de débit atteinte. Attends un instant puis réessaie."
-            : "L'appel à Mistral a échoué. Réessaie dans un instant.";
-    console.error(`Mistral call failed${status ? ` with status ${status}` : ""}`);
+          : status === 402
+            ? "Le compte lié à cette clé n'a pas d'accès API activé."
+            : status === 429
+              ? "Limite de débit atteinte. Attends un instant puis réessaie."
+              : `L'appel à ${provider} a échoué. Réessaie dans un instant.`;
+    console.error(`${provider} call failed${status ? ` with status ${status}` : ""}`);
     res.status(502).json({ error: "upstream_error", message: detail, status: status ?? null });
   }
 });
